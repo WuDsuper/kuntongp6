@@ -15,6 +15,8 @@
 /* ------------------------------------------------------------------ */
 /* โครงสร้างชีต                                                        */
 /* ------------------------------------------------------------------ */
+var VERSION = '2026-11-29';
+
 var SHEETS = {
   Settings: ['key', 'value', 'note'],
   Students: ['student_id', 'first_name', 'last_name', 'class', 'created_at', 'last_login'],
@@ -103,7 +105,7 @@ var GROUP_ACTIVITIES = { 'p1.ws11': true, 'p2.ws21': true, 'p3.ws31': true };
 function doGet(e) {
   var p = (e && e.parameter) || {};
   if (p.action) return out_(route_(p), p.callback);
-  return out_({ ok: true, msg: 'API ระบบเรียนรู้สมัยรัตนโกสินทร์ ป.6 พร้อมใช้งาน', time: new Date() }, p.callback);
+  return out_({ ok: true, version: VERSION, msg: 'API ระบบเรียนรู้สมัยรัตนโกสินทร์ ป.6 พร้อมใช้งาน', time: new Date() }, p.callback);
 }
 
 function doPost(e) {
@@ -117,7 +119,7 @@ function route_(b) {
   try {
     ensureSheets_();
     switch (b.action) {
-      case 'ping': return { ok: true, time: new Date() };
+      case 'ping': return { ok: true, version: VERSION, time: new Date() };
       case 'config': return apiConfig_();
       case 'lookup': return apiLookup_(b);
       case 'login': return apiLogin_(b);
@@ -252,7 +254,7 @@ function fullName_(s) { return (s.first_name + ' ' + s.last_name).trim(); }
 /* ------------------------------------------------------------------ */
 function apiConfig_() {
   var s = settings_();
-  return { ok: true, school: s.SCHOOL_NAME || '', requireRoster: s.REQUIRE_ROSTER === 'TRUE' };
+  return { ok: true, version: VERSION, school: s.SCHOOL_NAME || '', requireRoster: s.REQUIRE_ROSTER === 'TRUE' };
 }
 
 /** ค้นหารายชื่อจากรหัสนักเรียน เพื่อแสดงชื่อให้นักเรียนยืนยันก่อนเข้าเรียน */
@@ -262,7 +264,7 @@ function apiLookup_(b) {
   var s = settings_();
   var found = findStudentRow_(id);
   if (found && (found.first_name || found.last_name)) {
-    return { ok: true, found: true, student: { student_id: id, first_name: String(found.first_name), last_name: String(found.last_name), 'class': String(found['class']) } };
+    return { ok: true, found: true, student: { student_id: String(found.student_id), first_name: String(found.first_name), last_name: String(found.last_name), 'class': String(found['class']) } };
   }
   return { ok: true, found: false, allowRegister: s.REQUIRE_ROSTER !== 'TRUE' };
 }
@@ -275,6 +277,7 @@ function apiLogin_(b) {
     var found = findStudentRow_(st.student_id);
     if (found && (found.first_name || found.last_name)) {
       // มีรายชื่อแล้ว ใช้ข้อมูลจากชีต Students เป็นหลัก
+      st.student_id = String(found.student_id);
       st.first_name = String(found.first_name || st.first_name);
       st.last_name = String(found.last_name || st.last_name);
       st['class'] = String(found['class'] || st['class']);
@@ -725,8 +728,15 @@ function apiImportOffline_(b) {
   return { ok: true, imported: results.filter(function (r) { return r.ok; }).length, results: results };
 }
 
+/** ปรับรหัสนักเรียนให้เทียบกันได้ ตัดช่องว่าง แปลงเลขไทย และไม่สนใจเลข 0 นำหน้า */
+function normId_(v) {
+  var t = String(v == null ? '' : v).replace(/[\s\u200b]/g, '').replace(/[๐-๙]/g, function (d) { return String('๐๑๒๓๔๕๖๗๘๙'.indexOf(d)); });
+  return /^\d+$/.test(t) ? String(Number(t)) : t.toLowerCase();
+}
+
 function findStudentRow_(id) {
+  var key = normId_(id);
   var list = rows_('Students');
-  for (var i = 0; i < list.length; i++) if (String(list[i].student_id) === id) return list[i];
+  for (var i = 0; i < list.length; i++) if (normId_(list[i].student_id) === key) return list[i];
   return null;
 }

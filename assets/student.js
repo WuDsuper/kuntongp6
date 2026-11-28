@@ -14,7 +14,10 @@
   function init() {
     $('#classList').innerHTML = (CFG.CLASSES || []).map(function (c) { return '<option value="' + esc(c) + '">'; }).join('');
     if (!K.online()) $('#offlineBar').classList.remove('d-none');
-    else K.api({ action: 'config' }).then(function (r) { if (r.ok) $('#schoolName').textContent = r.school || ''; }).catch(function () {});
+    else K.api({ action: 'config' }).then(function (r) {
+      if (r.ok) $('#schoolName').textContent = r.school || '';
+      if (r.ok && !r.version) oldBackend();
+    }).catch(function () {});
 
     $('#loginForm').addEventListener('submit', onLogin);
     setupLookup();
@@ -38,7 +41,7 @@
     inp.addEventListener('input', function () {
       clearTimeout(lk.timer);
       resetLookup();
-      if (inp.value.trim().length >= 3) lk.timer = setTimeout(lookup, 450);
+      if (inp.value.trim().length >= 3) lk.timer = setTimeout(lookup, 700);
     });
     $('#btnFind').addEventListener('click', lookup);
   }
@@ -68,7 +71,7 @@
       if (my !== lk.seq) return;
       if (!r.ok) {
         // เว็บแอปเวอร์ชันเก่ายังไม่มีคำสั่งค้นหา ให้กรอกชื่อเองไปก่อน
-        if (/ไม่รู้จักคำสั่ง/.test(r.msg || '')) return showRegister('กรอกชื่อ สกุล และชั้น แล้วกดเข้าเรียน');
+        if (/ไม่รู้จักคำสั่ง/.test(r.msg || '')) return oldBackend();
         return setMsg(r.msg, 'text-danger');
       }
       if (r.found) {
@@ -82,7 +85,14 @@
         $('#btnEnter').disabled = false;
         $('#btnEnter').focus();
       } else if (r.allowRegister) {
-        showRegister('ไม่พบรหัสนี้ในรายชื่อ ตรวจสอบรหัสอีกครั้ง หรือกรอกชื่อ สกุล และชั้นเพื่อลงทะเบียน');
+        // ยังไม่แสดงช่องลงทะเบียนทันที เพราะนักเรียนอาจพิมพ์รหัสยังไม่ครบ
+        $('#regFields').classList.add('d-none');
+        lk.register = false;
+        $('#btnEnter').disabled = true;
+        var m = $('#lookupMsg');
+        m.className = 'small mb-2 text-danger';
+        m.innerHTML = 'ไม่พบรหัส ' + esc(id) + ' ในรายชื่อ ตรวจสอบรหัสอีกครั้ง หรือ <a href="#" id="lnkReg">ลงทะเบียนเป็นนักเรียนใหม่</a>';
+        $('#lnkReg').addEventListener('click', function (ev) { ev.preventDefault(); showRegister('กรอกชื่อ สกุล และชั้น แล้วกดเข้าเรียน'); });
       } else {
         lk.register = false;
         $('#regFields').classList.add('d-none');
@@ -93,6 +103,12 @@
       if (my !== lk.seq) return;
       showRegister('เชื่อมต่อระบบไม่ได้ กรอกชื่อ สกุล และชั้น งานจะบันทึกไว้ในเครื่องก่อน');
     });
+  }
+
+  /** เว็บแอป Apps Script ยังเป็นเวอร์ชันเก่าที่ยังไม่มีคำสั่งค้นหาชื่อ */
+  function oldBackend() {
+    if (window.console) console.warn('Apps Script ยังเป็นเวอร์ชันเก่า ต้องเผยแพร่ Code.gs เวอร์ชันใหม่');
+    showRegister('ระบบยังดึงชื่ออัตโนมัติไม่ได้ เพราะ Apps Script ยังเป็นเวอร์ชันเก่า (แจ้งครู) ระหว่างนี้กรอกชื่อ สกุล และชั้น แล้วกดเข้าเรียน');
   }
 
   function onLogin(e) {

@@ -56,6 +56,13 @@
   function logout() { sessionStorage.removeItem(TKEY); state.token = ''; location.reload(); }
 
   function enter() {
+    K.api({ action: 'config' }).then(function (r) {
+      if (r.ok && !r.version) {
+        var bar = $('#offlineBar');
+        bar.innerHTML = '<b>Apps Script ยังเป็นเวอร์ชันเก่า</b> นักเรียนจะพิมพ์รหัสแล้วไม่เห็นชื่ออัตโนมัติ ให้วางโค้ด gas/Code.gs ล่าสุดใน Apps Script แล้วกด ทำให้ใช้งานได้ > จัดการการทำให้ใช้งานได้ > แก้ไข (ไอคอนดินสอ) > เวอร์ชัน: เวอร์ชันใหม่ > ทำให้ใช้งานได้ (อย่าสร้างรายการใหม่ เพราะจะได้ URL ใหม่)';
+        bar.classList.remove('d-none');
+      }
+    }).catch(function () {});
     $('#loginView').classList.add('d-none');
     $('#appView').classList.remove('d-none');
     $('#tBox').classList.remove('d-none');
