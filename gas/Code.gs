@@ -27,7 +27,7 @@ var SHEETS = {
 var DEFAULT_SETTINGS = [
   ['TEACHER_PASSWORD', '1234', 'รหัสผ่านเข้าหน้าครู ควรเปลี่ยนทันที'],
   ['SCHOOL_NAME', 'โรงเรียน', 'ชื่อโรงเรียนที่แสดงบนหน้าเว็บ'],
-  ['REQUIRE_ROSTER', 'FALSE', 'TRUE = นักเรียนต้องมีรายชื่อในชีต Students ก่อน, FALSE = ลงทะเบียนอัตโนมัติ'],
+  ['REQUIRE_ROSTER', 'FALSE', 'TRUE = เข้าเรียนได้เฉพาะรหัสที่มีในชีต Students, FALSE = รหัสที่ไม่มีในรายชื่อลงทะเบียนเองได้'],
   ['ALLOW_RESUBMIT', 'TRUE', 'TRUE = ส่งงานซ้ำได้ ระบบเก็บครั้งล่าสุด']
 ];
 
@@ -119,6 +119,7 @@ function route_(b) {
     switch (b.action) {
       case 'ping': return { ok: true, time: new Date() };
       case 'config': return apiConfig_();
+      case 'lookup': return apiLookup_(b);
       case 'login': return apiLogin_(b);
       case 'setGroup': return apiSetGroup_(b);
       case 'submit': return apiSubmit_(b);
@@ -254,23 +255,34 @@ function apiConfig_() {
   return { ok: true, school: s.SCHOOL_NAME || '', requireRoster: s.REQUIRE_ROSTER === 'TRUE' };
 }
 
+/** ค้นหารายชื่อจากรหัสนักเรียน เพื่อแสดงชื่อให้นักเรียนยืนยันก่อนเข้าเรียน */
+function apiLookup_(b) {
+  var id = String(b.student_id || '').trim();
+  if (!id) return { ok: false, msg: 'กรุณากรอกรหัสนักเรียน' };
+  var s = settings_();
+  var found = findStudentRow_(id);
+  if (found && (found.first_name || found.last_name)) {
+    return { ok: true, found: true, student: { student_id: id, first_name: String(found.first_name), last_name: String(found.last_name), 'class': String(found['class']) } };
+  }
+  return { ok: true, found: false, allowRegister: s.REQUIRE_ROSTER !== 'TRUE' };
+}
+
 function apiLogin_(b) {
   var st = cleanStudent_(b.student);
-  if (!st.student_id || !st.first_name || !st.last_name || !st['class']) {
-    return { ok: false, msg: 'กรุณากรอกรหัสนักเรียน ชื่อ สกุล และชั้นให้ครบ' };
-  }
+  if (!st.student_id) return { ok: false, msg: 'กรุณากรอกรหัสนักเรียน' };
   var s = settings_();
   return lock_(function () {
-    var list = rows_('Students');
-    var found = null;
-    for (var i = 0; i < list.length; i++) {
-      if (String(list[i].student_id) === st.student_id) { found = list[i]; break; }
-    }
-    if (s.REQUIRE_ROSTER === 'TRUE') {
-      if (!found) return { ok: false, msg: 'ไม่พบรหัสนักเรียนนี้ในรายชื่อ กรุณาติดต่อครู' };
-      if (norm_(found.first_name) !== norm_(st.first_name)) return { ok: false, msg: 'ชื่อไม่ตรงกับรายชื่อที่ครูนำเข้า กรุณาตรวจสอบ' };
-      st.last_name = String(found.last_name);
-      st['class'] = String(found['class']);
+    var found = findStudentRow_(st.student_id);
+    if (found && (found.first_name || found.last_name)) {
+      // มีรายชื่อแล้ว ใช้ข้อมูลจากชีต Students เป็นหลัก
+      st.first_name = String(found.first_name || st.first_name);
+      st.last_name = String(found.last_name || st.last_name);
+      st['class'] = String(found['class'] || st['class']);
+    } else {
+      if (s.REQUIRE_ROSTER === 'TRUE') return { ok: false, msg: 'ไม่พบรหัสนักเรียนนี้ในรายชื่อ กรุณาติดต่อครู' };
+      if (!st.first_name || !st.last_name || !st['class']) {
+        return { ok: false, needRegister: true, msg: 'ไม่พบรหัสนักเรียนนี้ในรายชื่อ กรุณากรอกชื่อ สกุล และชั้น' };
+      }
     }
     var now = new Date();
     upsert_('Students', st.student_id, {

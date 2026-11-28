@@ -17,6 +17,7 @@
     else K.api({ action: 'config' }).then(function (r) { if (r.ok) $('#schoolName').textContent = r.school || ''; }).catch(function () {});
 
     $('#loginForm').addEventListener('submit', onLogin);
+    setupLookup();
     $('#btnLogout').addEventListener('click', logout);
     $('#btnRefresh').addEventListener('click', function () { refresh(true); });
     $('#btnExport').addEventListener('click', function () {
@@ -28,37 +29,113 @@
     if (state.student) enterApp(true);
   }
 
+  /* ---------------- ค้นหาชื่อจากรหัสนักเรียน ---------------- */
+  var lk = { seq: 0, timer: null, found: null, register: false };
+
+  function setupLookup() {
+    var inp = $('#inpSid');
+    if (!K.online()) { showRegister('โหมดออฟไลน์ กรอกชื่อ สกุล และชั้นด้วยตนเอง'); return; }
+    inp.addEventListener('input', function () {
+      clearTimeout(lk.timer);
+      resetLookup();
+      if (inp.value.trim().length >= 3) lk.timer = setTimeout(lookup, 450);
+    });
+    $('#btnFind').addEventListener('click', lookup);
+  }
+
+  function resetLookup() {
+    lk.found = null;
+    $('#foundCard').classList.add('d-none');
+    if (!lk.register) $('#btnEnter').disabled = true;
+    setMsg('พิมพ์รหัสนักเรียน ระบบจะแสดงชื่อให้อัตโนมัติ', 'text-muted');
+  }
+
+  function setMsg(t, cls) { var m = $('#lookupMsg'); m.className = 'small mb-2 ' + (cls || 'text-muted'); m.textContent = t; }
+
+  function showRegister(msg) {
+    lk.register = true;
+    $('#regFields').classList.remove('d-none');
+    $('#btnEnter').disabled = false;
+    if (msg) setMsg(msg, 'text-warning-emphasis');
+  }
+
+  function lookup() {
+    var id = $('#inpSid').value.trim();
+    if (!id) return;
+    var my = ++lk.seq;
+    setMsg('กำลังค้นหา...', 'text-muted');
+    K.api({ action: 'lookup', student_id: id }).then(function (r) {
+      if (my !== lk.seq) return;
+      if (!r.ok) {
+        // เว็บแอปเวอร์ชันเก่ายังไม่มีคำสั่งค้นหา ให้กรอกชื่อเองไปก่อน
+        if (/ไม่รู้จักคำสั่ง/.test(r.msg || '')) return showRegister('กรอกชื่อ สกุล และชั้น แล้วกดเข้าเรียน');
+        return setMsg(r.msg, 'text-danger');
+      }
+      if (r.found) {
+        lk.found = r.student;
+        lk.register = false;
+        $('#regFields').classList.add('d-none');
+        $('#fName').textContent = r.student.first_name + ' ' + r.student.last_name;
+        $('#fClass').textContent = 'รหัส ' + r.student.student_id + (r.student['class'] ? ' ชั้น ' + r.student['class'] : '');
+        $('#foundCard').classList.remove('d-none');
+        setMsg('ถ้าเป็นชื่อของนักเรียน กดปุ่มเข้าเรียนได้เลย', 'text-success');
+        $('#btnEnter').disabled = false;
+        $('#btnEnter').focus();
+      } else if (r.allowRegister) {
+        showRegister('ไม่พบรหัสนี้ในรายชื่อ ตรวจสอบรหัสอีกครั้ง หรือกรอกชื่อ สกุล และชั้นเพื่อลงทะเบียน');
+      } else {
+        lk.register = false;
+        $('#regFields').classList.add('d-none');
+        $('#btnEnter').disabled = true;
+        setMsg('ไม่พบรหัสนักเรียนนี้ในรายชื่อ กรุณาตรวจสอบรหัสหรือติดต่อครู', 'text-danger');
+      }
+    }).catch(function () {
+      if (my !== lk.seq) return;
+      showRegister('เชื่อมต่อระบบไม่ได้ กรอกชื่อ สกุล และชั้น งานจะบันทึกไว้ในเครื่องก่อน');
+    });
+  }
+
   function onLogin(e) {
     e.preventDefault();
     var f = new FormData(e.target);
-    var st = {
-      student_id: String(f.get('student_id') || '').trim(),
+    var id = String(f.get('student_id') || '').trim();
+    if (!id) return toast('warning', 'กรุณากรอกรหัสนักเรียน');
+    // กดเข้าเรียนก่อนระบบค้นหาเสร็จ ให้ค้นหาก่อน
+    if (K.online() && !lk.found && !lk.register) { clearTimeout(lk.timer); return lookup(); }
+    var st = lk.found ? {
+      student_id: id, first_name: lk.found.first_name, last_name: lk.found.last_name, 'class': lk.found['class']
+    } : {
+      student_id: id,
       first_name: String(f.get('first_name') || '').trim(),
       last_name: String(f.get('last_name') || '').trim(),
       'class': String(f.get('class') || '').trim()
     };
-    if (!st.student_id || !st.first_name || !st.last_name || !st['class']) return toast('warning', 'กรอกข้อมูลไม่ครบ');
+    if (!lk.found && (!st.first_name || !st.last_name || !st['class'])) return toast('warning', 'กรุณากรอกชื่อ สกุล และชั้นให้ครบ');
     if (!K.online()) {
       state.student = st;
       localStorage.setItem(SKEY, JSON.stringify(st));
       return enterApp();
     }
-    var btn = e.target.querySelector('button');
-    btn.disabled = true; btn.textContent = 'กำลังตรวจสอบ...';
+    var btn = $('#btnEnter');
+    btn.disabled = true; btn.textContent = 'กำลังเข้าสู่บทเรียน...';
     K.api({ action: 'login', student: st }).then(function (r) {
-      if (!r.ok) throw new Error(r.msg);
+      if (!r.ok) {
+        if (r.needRegister) { showRegister(r.msg); return; }
+        throw new Error(r.msg);
+      }
       state.student = r.student;
       localStorage.setItem(SKEY, JSON.stringify(r.student));
       applySummary(r.summary);
       enterApp();
     }).catch(function (err) {
       if (err.message === 'OFFLINE' || /fetch|network|HTTP/i.test(err.message)) {
+        if (!st.first_name) return toast('error', 'เชื่อมต่อระบบไม่ได้', 'กรุณาลองใหม่อีกครั้ง');
         state.student = st;
         localStorage.setItem(SKEY, JSON.stringify(st));
         toast('warning', 'เชื่อมต่อระบบไม่ได้', 'จะบันทึกงานไว้ในเครื่องก่อน และส่งอัตโนมัติเมื่อเชื่อมต่อได้');
         enterApp();
-      } else toast('error', 'ลงชื่อเข้าไม่สำเร็จ', err.message);
-    }).finally(function () { btn.disabled = false; btn.textContent = 'เข้าสู่บทเรียน'; });
+      } else toast('error', 'เข้าเรียนไม่สำเร็จ', err.message);
+    }).finally(function () { btn.disabled = false; btn.textContent = 'เข้าเรียน'; });
   }
 
   function logout() {

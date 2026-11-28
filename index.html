@@ -37,21 +37,30 @@
         <div class="card kt-card">
           <div class="card-header">ลงชื่อเข้าเรียน</div>
           <div class="card-body">
-            <form id="loginForm" autocomplete="on">
-              <div class="mb-3">
-                <label class="form-label">รหัสนักเรียน</label>
-                <input class="form-control" name="student_id" inputmode="numeric" required>
+            <form id="loginForm" autocomplete="off">
+              <label class="form-label fw-semibold" for="inpSid">รหัสนักเรียน</label>
+              <div class="input-group input-group-lg mb-2">
+                <input class="form-control" id="inpSid" name="student_id" inputmode="numeric" placeholder="พิมพ์รหัสนักเรียน" required autofocus>
+                <button class="btn btn-outline-primary" type="button" id="btnFind">ค้นหา</button>
               </div>
-              <div class="row g-2 mb-3">
-                <div class="col-6"><label class="form-label">ชื่อ</label><input class="form-control" name="first_name" required></div>
-                <div class="col-6"><label class="form-label">สกุล</label><input class="form-control" name="last_name" required></div>
+              <div id="lookupMsg" class="small mb-2 text-muted">พิมพ์รหัสนักเรียน ระบบจะแสดงชื่อให้อัตโนมัติ</div>
+              <div id="foundCard" class="alert alert-success d-none">
+                <div class="small">ยินดีต้อนรับ</div>
+                <div class="h5 mb-0" id="fName"></div>
+                <div class="small" id="fClass"></div>
               </div>
-              <div class="mb-3">
-                <label class="form-label">ชั้น</label>
-                <input class="form-control" name="class" list="classList" placeholder="เช่น ป.6/1" required>
-                <datalist id="classList"></datalist>
+              <div id="regFields" class="d-none">
+                <div class="row g-2 mb-3">
+                  <div class="col-6"><label class="form-label">ชื่อ</label><input class="form-control" name="first_name"></div>
+                  <div class="col-6"><label class="form-label">สกุล</label><input class="form-control" name="last_name"></div>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">ชั้น</label>
+                  <input class="form-control" name="class" list="classList" placeholder="เช่น ป.6/1">
+                  <datalist id="classList"></datalist>
+                </div>
               </div>
-              <button class="btn btn-primary w-100 btn-lg">เข้าสู่บทเรียน</button>
+              <button class="btn btn-primary w-100 btn-lg" id="btnEnter" disabled>เข้าเรียน</button>
             </form>
             <div class="small text-muted mt-3">ผลการเรียนรู้ทุกกิจกรรมจะบันทึกพร้อมรหัสนักเรียน ชื่อ และสกุล</div>
           </div>
