@@ -7,5 +7,17 @@ window.APP_CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbxqPqJqTC-iraJ8lnhAF4yvGwT2FIR54KkVsuu97ZBxkyq6Z9Y-3EvEXq774nvq_Y_D-Q/exec',
   CLASSES: ['ป.6/1', 'ป.6/2', 'ป.6/3', 'ป.6/4', 'ป.6/5'],
   STUDENT_REFRESH_SEC: 20,
-  TEACHER_REFRESH_SEC: 15
+  TEACHER_REFRESH_SEC: 15,
+  /* ข้อมูลหัวและลงนามในบันทึกหลังสอน แก้ไขได้ในหน้าครู (ระบบจำค่าที่แก้ไว้ในเครื่อง) */
+  REPORT: {
+    unitNo: '',
+    unitName: 'ประวัติศาสตร์สมัยกรุงรัตนโกสินทร์',
+    subjectGroup: 'สังคมศึกษา ศาสนาและวัฒนธรรม',
+    subject: 'ประวัติศาสตร์',
+    subjectCode: '',
+    teacherName: 'นางสาวสุพรทิพย์ ไทรทองคำ',
+    teacherPosition: 'ครู วิทยฐานะครูชำนาญการพิเศษ',
+    directorName: 'นางสาววาสนา พรหมชีหมุน',
+    directorPosition: 'ผู้อำนวยการโรงเรียนบ้านคันธง'
+  }
 };

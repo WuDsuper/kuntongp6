@@ -57,6 +57,7 @@
             <button class="btn btn-outline-primary" id="btnReload">รีเฟรช</button>
             <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#mRoster">นำเข้ารายชื่อนักเรียน</button>
             <label class="btn btn-outline-secondary mb-0">นำเข้างานออฟไลน์<input type="file" id="fileOffline" accept=".json,application/json" multiple hidden></label>
+            <button class="btn btn-warning" id="btnReport">บันทึกหลังสอน</button>
             <button class="btn btn-success" id="btnCsv">ส่งออก CSV</button>
             <button class="btn btn-outline-dark" onclick="window.print()">พิมพ์</button>
           </div>
@@ -112,6 +113,8 @@
   <script src="assets/content.js"></script>
   <script src="assets/common.js"></script>
   <script src="assets/stats.js"></script>
+  <script src="assets/vendor/jszip.min.js"></script>
   <script src="assets/teacher.js"></script>
+  <script src="assets/report.js"></script>
 </body>
 </html>

@@ -631,5 +631,8 @@
     K.download('kuntongp6_plan' + p.no + clsTag + '.csv', csv, 'text/csv');
   }
 
+  // เปิดให้โมดูลบันทึกหลังสอนใช้ข้อมูลชุดเดียวกัน
+  window.KTT = { state: state, planStats: planStats, studentList: studentList, groupOf: groupOf, dataFor: dataFor, toast: toast };
+
   document.addEventListener('DOMContentLoaded', init);
 })();
