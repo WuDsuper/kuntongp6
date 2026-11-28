@@ -228,6 +228,17 @@
     return '<span class="badge ' + (s.pass ? 'bg-success' : 'bg-warning text-dark') + '">' + s.level + ' (' + s.avg + ')' + (s.partial ? ' บางรายการ' : '') + '</span>';
   }
 
+  /* วัดความสูงหัวเว็บที่ตรึงไว้ เพื่อให้ส่วนที่ตรึงอื่นไม่ซ้อนทับ */
+  function measureHeader() {
+    var h = document.querySelector('.kt-header');
+    if (h) document.documentElement.style.setProperty('--hdr-h', h.offsetHeight + 'px');
+  }
+  window.addEventListener('resize', measureHeader);
+  document.addEventListener('DOMContentLoaded', function () {
+    measureHeader();
+    if (window.ResizeObserver) { var h = document.querySelector('.kt-header'); if (h) new ResizeObserver(measureHeader).observe(h); }
+  });
+
   window.KT = {
     CFG: CFG, L: L, PLAN_META: PLAN_META, LEVEL3: LEVEL3,
     plan: plan, activity: activity, optLabel: optLabel,

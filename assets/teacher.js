@@ -124,7 +124,7 @@
 
   function renderIndiv() {
     var pid = state.plan, m = K.PLAN_META[pid];
-    var head = '<thead class="sticky-top-2"><tr><th rowspan="2">ที่</th><th rowspan="2">รหัส</th><th rowspan="2">ชื่อ สกุล</th><th rowspan="2">ชั้น</th><th rowspan="2">กลุ่ม</th>' +
+    var head = '<thead><tr><th rowspan="2">ที่</th><th rowspan="2">รหัส</th><th rowspan="2">ชื่อ สกุล</th><th rowspan="2">ชั้น</th><th rowspan="2">กลุ่ม</th>' +
       '<th rowspan="2">แบบทดสอบ</th><th rowspan="2">ใบงานรายบุคคล</th><th rowspan="2">งานกลุ่ม</th>' +
       '<th colspan="4" class="text-center">ด้าน A ' + esc(m.aLabel) + '</th>' +
       '<th colspan="3" class="text-center">คุณลักษณะอันพึงประสงค์</th><th colspan="3" class="text-center">สมรรถนะสำคัญ</th><th rowspan="2">สรุป</th></tr><tr>' +
@@ -296,35 +296,279 @@
     $('#groupList').querySelectorAll('.open-sub').forEach(function (b) { b.addEventListener('click', function () { openDetail(b.dataset.key); }); });
   }
 
-  /* ---------------- สถิติ ---------------- */
-  function renderStats() {
-    var pid = state.plan, m = K.PLAN_META[pid];
+  /* ---------------- แดชบอร์ดสถิติเชิงวิชาการ ---------------- */
+  var charts = {};
+  function tally(c, v) { if (v === null || v === undefined) return; c[1]++; if (v) c[0]++; }
+  function f2(x, d) { var v = window.STATS.round(x, d == null ? 2 : d); return v === null ? '-' : v.toFixed(d == null ? 2 : d); }
+  function pct(a, b) { return b ? (a * 100 / b) : null; }
+  function target() { var v = Number(localStorage.getItem('kt6_target') || 70); return v > 0 && v <= 100 ? v : 70; }
+  function critValue(sub, c) { return sub.teacher && sub.teacher[c.id] !== undefined ? Number(sub.teacher[c.id]) : c.auto; }
+
+  /** รวบรวมข้อมูลสถิติของแผนหนึ่ง */
+  function planStats(pid) {
+    var S = window.STATS, m = K.PLAN_META[pid];
     var list = studentList();
-    var n = list.length;
+    var testRows = [], testScores = [], e1e2 = [], sums = [];
     var cnt = { test: [0, 0], indiv: [0, 0], group: [0, 0], A: [0, 0], attr: [0, 0], comp: [0, 0] };
-    var testSum = 0, testN = 0;
+    var groupSeen = {}, groupSubs = [];
     list.forEach(function (st) {
-      var s = K.summarize(dataFor(st.student_id), pid, st.student_id, groupOf(st.student_id, pid), st['class']);
+      var g = groupOf(st.student_id, pid);
+      var s = K.summarize(dataFor(st.student_id), pid, st.student_id, g, st['class']);
+      s.st = st;
+      sums.push(s);
+      if (s.test) {
+        testScores.push(Number(s.test.final));
+        testRows.push({ sid: st.student_id, items: (s.test.auto && s.test.auto.items) || [], choices: (s.test.answers && s.test.answers.answers) || [] });
+      }
       tally(cnt.test, s.test ? Number(s.test.final) >= 7 : null);
-      if (s.test) { testSum += Number(s.test.final); testN++; }
       tally(cnt.indiv, s.indiv && s.indiv.status !== 'pending' ? Number(s.indiv.final) >= K.passScore(pid, m.indiv) : null);
       tally(cnt.group, s.group && s.group.status !== 'pending' ? Number(s.group.final) >= K.passScore(pid, m.group) : null);
-      tally(cnt.A, s.A.pass);
-      tally(cnt.attr, s.attrSum.pass);
-      tally(cnt.comp, s.compSum.pass);
+      tally(cnt.A, s.A.pass); tally(cnt.attr, s.attrSum.pass); tally(cnt.comp, s.compSum.pass);
+      if (s.group && !groupSeen[s.group.key]) { groupSeen[s.group.key] = 1; groupSubs.push(s.group); }
+      // E1 คะแนนระหว่างเรียน (ใบงานรายบุคคล + งานกลุ่มที่ประเมินครบ) E2 คะแนนแบบทดสอบ
+      var proc = 0, procMax = 0;
+      [s.indiv, s.group].forEach(function (x) { if (x && x.status !== 'pending' && x.max) { proc += Number(x.final); procMax += Number(x.max); } });
+      if (s.test && procMax) e1e2.push({ e1: proc / procMax * 100, e2: Number(s.test.final) / 10 * 100 });
     });
-    var row = function (label, c) {
-      var pct = c[1] ? Math.round(c[0] * 100 / c[1]) : 0;
-      return '<tr><td>' + label + '</td><td class="text-center">' + c[1] + '/' + n + '</td><td class="text-center">' + c[0] + '</td><td style="width:35%"><div class="bar"><span style="width:' + pct + '%"></span></div></td><td class="text-center fw-semibold">' + (c[1] ? pct + '%' : '-') + '</td></tr>';
+    // งานกลุ่มที่ส่งแต่ไม่มีสมาชิกในรายชื่อ ก็นับด้วย
+    (state.data.submissions || []).forEach(function (x) {
+      if (x.plan === pid && x.activity === m.group && !groupSeen[x.key]) { groupSeen[x.key] = 1; groupSubs.push(x); }
+    });
+    var indivSubs = sums.map(function (s) { return s.indiv; }).filter(Boolean);
+    return {
+      pid: pid, m: m, list: list, sums: sums, cnt: cnt,
+      test: S.describe(testScores, 10), testScores: testScores, testRows: testRows,
+      freq: S.frequency(testScores, 0, 10),
+      kr20: S.kr20(testRows.filter(function (r) { return r.items.length === 10; }), 10),
+      items: S.itemAnalysis(testRows.filter(function (r) { return r.items.length === 10; }), 10, 4),
+      indivSubs: indivSubs, groupSubs: groupSubs, e1e2: e1e2
     };
-    $('#statBox').innerHTML = '<h5>แผนที่ ' + K.plan(pid).no + ' ' + esc(K.plan(pid).title) + (state.cls ? ' ชั้น ' + esc(state.cls) : ' ทุกชั้น') + '</h5>' +
-      '<p class="mb-2">นักเรียนทั้งหมด ' + n + ' คน คะแนนแบบทดสอบเฉลี่ย ' + (testN ? (testSum / testN).toFixed(2) : '-') + ' จาก 10</p>' +
-      '<table class="table table-sm align-middle"><thead class="table-light"><tr><th>จุดประสงค์และสิ่งที่วัด</th><th class="text-center">ได้รับการประเมิน</th><th class="text-center">ผ่านเกณฑ์</th><th></th><th class="text-center">ร้อยละที่ผ่าน</th></tr></thead><tbody>' +
-      row('K แบบทดสอบ (ร้อยละ 70)', cnt.test) + row('K ใบงานรายบุคคล', cnt.indiv) + row('P งานกลุ่ม (ระดับดีขึ้นไป)', cnt.group) +
-      row('A ' + esc(m.aLabel), cnt.A) + row('คุณลักษณะอันพึงประสงค์ (ระดับดีขึ้นไป)', cnt.attr) + row('สมรรถนะสำคัญ (ระดับดีขึ้นไป)', cnt.comp) +
-      '</tbody></table><div class="small text-muted">ใช้ข้อมูลนี้ประกอบบันทึกหลังการจัดการเรียนรู้ และวางแผนซ่อมเสริมผู้เรียนที่ยังไม่ผ่านเกณฑ์</div>';
   }
-  function tally(c, v) { if (v === null || v === undefined) return; c[1]++; if (v) c[0]++; }
+
+  function rubricBlock(title, subs, max) {
+    var S = window.STATS;
+    var done = subs.filter(function (x) { return x.status !== 'pending'; });
+    var d = S.describe(done.map(function (x) { return Number(x.final); }), max);
+    var lv = ['ดีมาก', 'ดี', 'พอใช้', 'ปรับปรุง'];
+    var lvCount = lv.map(function (l) { return done.filter(function (x) { return x.level === l; }).length; });
+    var crit = (subs[0] && subs[0].auto && subs[0].auto.criteria) || [];
+    var critRows = crit.map(function (c) {
+      var vals = subs.map(function (x) {
+        var cc = (x.auto.criteria || []).filter(function (y) { return y.id === c.id; })[0];
+        return cc ? critValue(x, cc) : null;
+      }).filter(function (v) { return v !== null && v !== undefined; });
+      var dd = S.describe(vals, c.max);
+      return '<tr><td class="text-start">' + esc(c.label) + '</td><td>' + c.max + '</td><td>' + dd.n + '</td><td>' + f2(dd.mean) + '</td><td>' + f2(dd.sd) + '</td><td>' + (dd.n ? f2(dd.pctMean, 1) : '-') + '</td><td>' + (dd.n ? S.pctLabel(dd.pctMean) : '-') + '</td></tr>';
+    }).join('');
+    return '<div class="col-lg-6"><div class="stat-sec h-100"><h6>' + esc(title) + '</h6>' +
+      '<div class="small mb-2">ประเมินครบ ' + done.length + ' จากที่ส่ง ' + subs.length + ' ชิ้น คะแนนเต็ม ' + max +
+      (d.n ? ' ค่าเฉลี่ย ' + f2(d.mean) + ' (S.D. ' + f2(d.sd) + ') ร้อยละ ' + f2(d.pctMean, 1) + ' ระดับ' + S.pctLabel(d.pctMean) : '') + '</div>' +
+      '<table class="table table-sm table-bordered t-num mb-2"><thead class="table-light"><tr>' + lv.map(function (l) { return '<th>' + l + '</th>'; }).join('') + '</tr></thead><tbody><tr>' +
+      lvCount.map(function (c) { return '<td>' + c + (done.length ? ' (' + f2(pct(c, done.length), 1) + '%)' : '') + '</td>'; }).join('') + '</tr></tbody></table>' +
+      (critRows ? '<table class="table table-sm table-bordered t-num mb-0"><thead class="table-light"><tr><th class="text-start">เกณฑ์</th><th>เต็ม</th><th>n</th><th>X̄</th><th>S.D.</th><th>ร้อยละ</th><th>แปลผล</th></tr></thead><tbody>' + critRows + '</tbody></table>' : '') +
+      '</div></div>';
+  }
+
+  function levelDistRow(label, vals) {
+    var S = window.STATS;
+    var known = vals.filter(function (v) { return v !== null && v !== undefined && v !== ''; }).map(Number);
+    var d = S.describe(known);
+    return '<tr><td class="text-start">' + esc(label) + '</td><td>' + known.length + '</td>' +
+      [3, 2, 1, 0].map(function (lv) { var c = known.filter(function (v) { return v === lv; }).length; return '<td>' + c + (known.length ? ' (' + f2(pct(c, known.length), 1) + '%)' : '') + '</td>'; }).join('') +
+      '<td>' + f2(d.mean) + '</td><td>' + f2(d.sd) + '</td><td>' + (d.n ? S.level3Label(d.mean) : '-') + '</td><td>' + (d.n ? f2(pct(known.filter(function (v) { return v >= 2; }).length, known.length), 1) + '%' : '-') + '</td></tr>';
+  }
+
+  function renderStats() {
+    var S = window.STATS;
+    var pid = state.plan, ps = planStats(pid), p = K.plan(pid), m = ps.m, d = ps.test, tg = target();
+    var n = ps.list.length;
+    var passN = ps.testScores.filter(function (x) { return x >= 7; }).length;
+    var passPct = pct(passN, ps.testScores.length);
+    var meetTarget = passPct !== null && passPct >= tg;
+    var e1 = S.describe(ps.e1e2.map(function (x) { return x.e1; })), e2 = S.describe(ps.e1e2.map(function (x) { return x.e2; }));
+    var kpi = function (label, val, sub, cls) { return '<div class="col-6 col-md-4 col-xl-2"><div class="kpi ' + (cls || '') + '"><div class="l">' + label + '</div><div class="v">' + val + '</div><div class="l">' + (sub || '') + '</div></div></div>'; };
+
+    var h = '<div class="d-flex flex-wrap align-items-center gap-2 mb-3"><h5 class="mb-0">แผนที่ ' + p.no + ' ' + esc(p.title) + ' ' + (state.cls ? 'ชั้น ' + esc(state.cls) : 'ทุกชั้น') + '</h5>' +
+      '<div class="ms-auto d-flex align-items-center gap-2 no-print"><label class="small">เป้าหมายร้อยละนักเรียนที่ผ่านเกณฑ์</label><input type="number" min="1" max="100" class="form-control form-control-sm" style="width:80px" id="inpTarget" value="' + tg + '">' +
+      '<button class="btn btn-sm btn-outline-success" id="btnItemCsv">ส่งออกผลวิเคราะห์ข้อสอบ CSV</button></div></div>';
+
+    h += '<div class="row g-3 mb-3">' +
+      kpi('นักเรียนทั้งหมด', n, 'ทำแบบทดสอบ ' + d.n + ' คน') +
+      kpi('ค่าเฉลี่ย (X̄)', d.n ? f2(d.mean) : '-', 'S.D. ' + (d.n ? f2(d.sd) : '-') + ' จาก 10') +
+      kpi('ร้อยละของค่าเฉลี่ย', d.n ? f2(d.pctMean, 1) : '-', d.n ? 'ระดับ' + S.pctLabel(d.pctMean) : '') +
+      kpi('ผ่านเกณฑ์ร้อยละ 70', d.n ? passN + ' คน' : '-', d.n ? 'ร้อยละ ' + f2(passPct, 1) + (meetTarget ? ' บรรลุเป้าหมาย ' : ' ต่ำกว่าเป้าหมาย ') + tg + '%' : '', d.n ? (meetTarget ? 'ok' : 'warn') : '') +
+      kpi('ค่าความเชื่อมั่น KR-20', ps.kr20 === null ? '-' : f2(ps.kr20), S.krLabel(ps.kr20), ps.kr20 !== null ? (ps.kr20 >= 0.7 ? 'ok' : 'warn') : '') +
+      kpi('ประสิทธิภาพ E1/E2', e1.n ? f2(e1.mean, 1) + '/' + f2(e2.mean, 1) : '-', e1.n ? 'เกณฑ์ 80/80 ' + (e1.mean >= 80 && e2.mean >= 80 ? 'ผ่าน' : 'ยังไม่ผ่าน') + ' (n=' + e1.n + ')' : 'ต้องมีคะแนนระหว่างเรียนที่ประเมินครบ', e1.n ? (e1.mean >= 80 && e2.mean >= 80 ? 'ok' : 'warn') : '') +
+      '</div>';
+
+    h += '<div class="stat-sec"><h6>สรุปผลการวิเคราะห์</h6><div id="statSummary">' + summaryText(ps, passN, passPct, tg, e1, e2) + '</div></div>';
+
+    // สถิติพื้นฐานและการแจกแจงความถี่
+    h += '<div class="row g-3 mb-0"><div class="col-lg-5"><div class="stat-sec h-100"><h6>1. สถิติพื้นฐานของคะแนนแบบทดสอบ</h6>' +
+      '<table class="table table-sm table-bordered mb-2"><tbody>' +
+      [['จำนวนผู้เข้าสอบ (N)', d.n || 0], ['คะแนนเต็ม', 10], ['ค่าเฉลี่ย (X̄)', f2(d.mean)], ['ส่วนเบี่ยงเบนมาตรฐาน (S.D.)', f2(d.sd)],
+        ['ความคลาดเคลื่อนมาตรฐานของค่าเฉลี่ย (S.E.)', f2(d.se)], ['มัธยฐาน (Mdn)', f2(d.median)], ['ฐานนิยม (Mo)', d.n ? (d.modes.length ? d.modes.join(', ') : 'ไม่มี') : '-'],
+        ['คะแนนต่ำสุด สูงสุด', d.n ? d.min + ' ถึง ' + d.max : '-'], ['พิสัย', d.n ? d.range : '-'], ['สัมประสิทธิ์การกระจาย (C.V.)', d.n && d.cv !== null ? f2(d.cv, 1) + '%' : '-'],
+        ['ความเบ้ (Sk)', d.skew === null || d.skew === undefined ? '-' : f2(d.skew) + ' ' + skewText(d.skew)], ['ร้อยละของค่าเฉลี่ย', d.n ? f2(d.pctMean, 1) + ' (' + S.pctLabel(d.pctMean) + ')' : '-']]
+        .map(function (r) { return '<tr><th class="table-light fw-normal">' + r[0] + '</th><td class="text-center">' + r[1] + '</td></tr>'; }).join('') +
+      '</tbody></table><div class="stat-note">S.D. คำนวณแบบกลุ่มตัวอย่าง (หารด้วย n-1) ความเบ้ใช้สูตร G1 ค่าบวกแสดงว่านักเรียนส่วนใหญ่ได้คะแนนต่ำ ค่าลบแสดงว่าส่วนใหญ่ได้คะแนนสูง</div></div></div>' +
+      '<div class="col-lg-7"><div class="stat-sec h-100"><h6>2. การแจกแจงความถี่ของคะแนน</h6><div class="chart-box"><canvas id="chHist"></canvas></div>' +
+      '<details class="mt-2"><summary class="small">ตารางแจกแจงความถี่</summary><table class="table table-sm table-bordered t-num mt-2"><thead class="table-light"><tr><th>คะแนน</th><th>ความถี่ (f)</th><th>ร้อยละ</th><th>ความถี่สะสม (cf)</th><th>ร้อยละสะสม</th></tr></thead><tbody>' +
+      ps.freq.slice().reverse().map(function (r) { return '<tr><td>' + r.score + '</td><td>' + r.f + '</td><td>' + f2(r.pct, 1) + '</td><td>' + r.cf + '</td><td>' + f2(r.cpct, 1) + '</td></tr>'; }).join('') +
+      '</tbody></table></details></div></div></div>';
+
+    // ผลตามจุดประสงค์
+    var row = function (label, c) {
+      var pp = c[1] ? Math.round(c[0] * 100 / c[1]) : 0;
+      return '<tr><td class="text-start">' + label + '</td><td>' + c[1] + '/' + n + '</td><td>' + c[0] + '</td><td>' + (c[1] - c[0]) + '</td><td style="width:28%"><div class="bar"><span style="width:' + pp + '%"></span></div></td><td class="fw-semibold">' + (c[1] ? pp + '%' : '-') + '</td><td>' + (c[1] ? (pp >= tg ? '<span class="badge bg-success">บรรลุ</span>' : '<span class="badge bg-warning text-dark">ต่ำกว่าเป้า</span>') : '-') + '</td></tr>';
+    };
+    h += '<div class="stat-sec mt-3"><h6>3. ผลการประเมินตามจุดประสงค์การเรียนรู้ (อิงเกณฑ์)</h6><table class="table table-sm align-middle t-num"><thead class="table-light"><tr><th class="text-start">จุดประสงค์และสิ่งที่วัด</th><th>ได้รับการประเมิน</th><th>ผ่าน</th><th>ไม่ผ่าน</th><th></th><th>ร้อยละที่ผ่าน</th><th>เทียบเป้าหมาย ' + tg + '%</th></tr></thead><tbody>' +
+      row('K แบบทดสอบ (7 จาก 10 คะแนน)', ps.cnt.test) + row('K ใบงานรายบุคคล (ระดับดีขึ้นไป)', ps.cnt.indiv) + row('P งานกลุ่ม (ระดับดีขึ้นไป)', ps.cnt.group) +
+      row('A ' + esc(m.aLabel) + ' (ระดับดีขึ้นไป)', ps.cnt.A) + row('คุณลักษณะอันพึงประสงค์ (เฉลี่ยระดับดีขึ้นไป)', ps.cnt.attr) + row('สมรรถนะสำคัญ (เฉลี่ยระดับดีขึ้นไป)', ps.cnt.comp) +
+      '</tbody></table></div>';
+
+    // รูบริค
+    var actI = K.activity(pid, m.indiv), actG = K.activity(pid, m.group);
+    h += '<div class="row g-3 mb-3">' + rubricBlock('4. ' + actI.title, ps.indivSubs, K.passScore(pid, m.indiv) && ps.indivSubs[0] ? ps.indivSubs[0].max : 12) +
+      rubricBlock('5. ' + actG.title, ps.groupSubs, ps.groupSubs[0] ? ps.groupSubs[0].max : 16) + '</div>';
+
+    // A คุณลักษณะ สมรรถนะ
+    h += '<div class="stat-sec"><h6>6. ผลการประเมินคุณลักษณะประจำวิชา คุณลักษณะอันพึงประสงค์ และสมรรถนะสำคัญ</h6><div class="table-responsive"><table class="table table-sm table-bordered t-num"><thead class="table-light"><tr><th class="text-start">รายการ</th><th>n</th><th>ดีเยี่ยม (3)</th><th>ดี (2)</th><th>ผ่าน (1)</th><th>ไม่ผ่าน (0)</th><th>X̄</th><th>S.D.</th><th>แปลผล</th><th>ระดับดีขึ้นไป</th></tr></thead><tbody>' +
+      levelDistRow('A ' + m.aLabel, ps.sums.map(function (s) { return s.A.level; })) +
+      m.attrs.map(function (a, i) { return levelDistRow('คุณลักษณะ ' + a[1], ps.sums.map(function (s) { return s.attrs[i].score; })); }).join('') +
+      m.comps.map(function (a, i) { return levelDistRow('สมรรถนะ ' + a[1], ps.sums.map(function (s) { return s.comps[i].score; })); }).join('') +
+      '</tbody></table></div><div class="stat-note">เกณฑ์แปลผลค่าเฉลี่ย 2.50 ถึง 3.00 ดีเยี่ยม 1.50 ถึง 2.49 ดี 1.00 ถึง 1.49 ผ่าน ต่ำกว่า 1.00 ไม่ผ่าน ด้าน A รวมผลเบื้องต้นจากระบบหากครูยังไม่ยืนยัน</div></div>';
+
+    // วิเคราะห์ข้อสอบ
+    var ia = ps.items;
+    h += '<div class="stat-sec"><h6>7. การวิเคราะห์ข้อสอบรายข้อ</h6>' +
+      (ia.n ? '<div class="small mb-2">ผู้สอบ ' + ia.n + ' คน แบ่งกลุ่มสูงกลุ่มต่ำ ' + (ia.method === '27%' ? '27%' : 'ครึ่งหนึ่ง (ผู้สอบน้อยกว่า 20 คน)') + ' กลุ่มละ ' + ia.g + ' คน' +
+        (ia.n < 30 ? ' <span class="text-warning-emphasis">จำนวนผู้สอบน้อย ค่าที่ได้ใช้ประกอบการพิจารณาเบื้องต้น</span>' : '') + '</div>' +
+        '<div class="chart-box mb-3"><canvas id="chItem"></canvas></div>' +
+        '<div class="table-responsive"><table class="table table-sm table-bordered t-num align-middle"><thead class="table-light"><tr><th>ข้อ</th><th>ค่าความยาก (p)</th><th>แปลผล</th><th>R<sub>U</sub></th><th>R<sub>L</sub></th><th>อำนาจจำแนก (r)</th><th>แปลผล</th><th>ก</th><th>ข</th><th>ค</th><th>ง</th><th>ไม่ตอบ</th><th>สรุป</th></tr></thead><tbody>' +
+        ia.items.map(function (it) {
+          return '<tr><td>' + it.no + '</td><td>' + f2(it.p) + '</td><td>' + it.pText + '</td><td>' + it.ru + '</td><td>' + it.rl + '</td><td>' + f2(it.r) + '</td><td>' + it.rText + '</td>' +
+            it.options.map(function (o) {
+              var cls = o.key ? 'table-success fw-semibold' : (o.ok === false ? 'table-warning' : '');
+              return '<td class="' + cls + '" title="กลุ่มสูง ' + f2(o.pU) + ' กลุ่มต่ำ ' + f2(o.pL) + '">' + f2(o.pct, 0) + '%' + (o.key ? ' *' : '') + '</td>';
+            }).join('') + '<td>' + it.omit + '</td><td>' + badgeQ(it.quality) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<div class="stat-note">* คือตัวเลือกที่ถูก ช่องสีเหลืองคือตัวลวงที่ยังไม่ทำหน้าที่ (มีผู้เลือกน้อยกว่า 5% หรือกลุ่มสูงเลือกมากกว่ากลุ่มต่ำ) ' +
+        'เกณฑ์ค่าความยาก 0.81 ถึง 1.00 ง่ายมาก 0.61 ถึง 0.80 ค่อนข้างง่าย 0.40 ถึง 0.60 ปานกลาง 0.20 ถึง 0.39 ค่อนข้างยาก ต่ำกว่า 0.20 ยากมาก ' +
+        'เกณฑ์อำนาจจำแนก 0.40 ขึ้นไป ดีมาก 0.30 ถึง 0.39 ดี 0.20 ถึง 0.29 พอใช้ ต่ำกว่า 0.20 ควรปรับปรุง ข้อสอบที่ใช้ได้มีค่า p 0.20 ถึง 0.80 และ r ตั้งแต่ 0.20 ขึ้นไป ' +
+        'ค่า KR-20 ' + (ps.kr20 === null ? 'คำนวณไม่ได้' : f2(ps.kr20) + ' (' + S.krLabel(ps.kr20) + ')') + ' แบบทดสอบในชั้นเรียนควรมีค่าตั้งแต่ 0.70 ขึ้นไป</div>'
+        : '<div class="text-muted">ยังไม่มีผลแบบทดสอบ</div>') + '</div>';
+
+    // E1/E2
+    h += '<div class="stat-sec"><h6>8. ประสิทธิภาพของกระบวนการและผลลัพธ์ (E1/E2)</h6>' +
+      (e1.n ? '<table class="table table-sm table-bordered t-num" style="max-width:640px"><thead class="table-light"><tr><th class="text-start">รายการ</th><th>n</th><th>ร้อยละเฉลี่ย</th><th>S.D.</th></tr></thead><tbody>' +
+        '<tr><td class="text-start">E1 คะแนนระหว่างเรียน (ใบงานรายบุคคลและงานกลุ่ม)</td><td>' + e1.n + '</td><td>' + f2(e1.mean) + '</td><td>' + f2(e1.sd) + '</td></tr>' +
+        '<tr><td class="text-start">E2 คะแนนแบบทดสอบหลังเรียน</td><td>' + e2.n + '</td><td>' + f2(e2.mean) + '</td><td>' + f2(e2.sd) + '</td></tr></tbody></table>' +
+        '<div class="small">E1/E2 = ' + f2(e1.mean) + '/' + f2(e2.mean) + ' ' + (e1.mean >= 80 && e2.mean >= 80 ? 'เป็นไปตามเกณฑ์ 80/80' : 'ยังไม่ถึงเกณฑ์ 80/80') + '</div>'
+        : '<div class="text-muted small">ต้องมีนักเรียนที่มีทั้งคะแนนแบบทดสอบและคะแนนระหว่างเรียนที่ประเมินครบทุกเกณฑ์</div>') +
+      '<div class="stat-note mt-1">E1 = ค่าเฉลี่ยของร้อยละคะแนนระหว่างเรียนรายบุคคล E2 = ค่าเฉลี่ยของร้อยละคะแนนแบบทดสอบ ใช้เกณฑ์ 80/80 ตามแนวทางการหาประสิทธิภาพสื่อและกิจกรรมการเรียนรู้ ปรับเป็น 75/75 ได้ตามบริบท</div></div>';
+
+    // เปรียบเทียบ 3 แผน
+    var cmp = L.plans.map(function (pl) { var x = planStats(pl.id); return { pl: pl, x: x }; });
+    h += '<div class="stat-sec"><h6>9. เปรียบเทียบผลทั้ง 3 แผน</h6><div class="row g-3"><div class="col-lg-6"><div class="chart-box"><canvas id="chCmp"></canvas></div></div><div class="col-lg-6"><div class="table-responsive"><table class="table table-sm table-bordered t-num"><thead class="table-light"><tr><th>แผน</th><th>N</th><th>X̄</th><th>S.D.</th><th>ร้อยละ X̄</th><th>KR-20</th><th>ผ่านแบบทดสอบ</th><th>ผ่านใบงาน</th><th>ผ่านงานกลุ่ม</th></tr></thead><tbody>' +
+      cmp.map(function (c) {
+        var t = c.x.test, cc = c.x.cnt;
+        var pp = function (a) { return a[1] ? f2(pct(a[0], a[1]), 1) + '%' : '-'; };
+        return '<tr><td>' + c.pl.no + '</td><td>' + (t.n || 0) + '</td><td>' + f2(t.mean) + '</td><td>' + f2(t.sd) + '</td><td>' + (t.n ? f2(t.pctMean, 1) : '-') + '</td><td>' + (c.x.kr20 === null ? '-' : f2(c.x.kr20)) + '</td><td>' + pp(cc.test) + '</td><td>' + pp(cc.indiv) + '</td><td>' + pp(cc.group) + '</td></tr>';
+      }).join('') + '</tbody></table></div></div></div></div>';
+
+    // นักเรียนที่ต้องซ่อมเสริม
+    var remed = ps.sums.filter(function (s) { return s.failCount > 0; });
+    h += '<div class="stat-sec"><h6>10. นักเรียนที่ต้องซ่อมเสริม (' + remed.length + ' คน)</h6>' +
+      (remed.length ? '<table class="table table-sm table-bordered"><thead class="table-light"><tr><th>รหัส</th><th>ชื่อ สกุล</th><th>ชั้น</th><th>ด้านที่ยังไม่ผ่าน</th></tr></thead><tbody>' +
+        remed.map(function (s) {
+          var miss = [];
+          if (s.test && Number(s.test.final) < 7) miss.push('แบบทดสอบ ' + s.test.final + '/10');
+          if (s.indiv && s.indiv.status !== 'pending' && Number(s.indiv.final) < K.passScore(pid, m.indiv)) miss.push('ใบงานรายบุคคล ' + s.indiv.final + '/' + s.indiv.max);
+          if (s.group && s.group.status !== 'pending' && Number(s.group.final) < K.passScore(pid, m.group)) miss.push('งานกลุ่ม ' + s.group.final + '/' + s.group.max);
+          if (s.A.pass === false) miss.push('ด้าน A');
+          if (s.attrSum.pass === false) miss.push('คุณลักษณะ');
+          if (s.compSum.pass === false) miss.push('สมรรถนะ');
+          return '<tr><td>' + esc(s.st.student_id) + '</td><td>' + esc(s.st.first_name + ' ' + s.st.last_name) + '</td><td>' + esc(s.st['class']) + '</td><td>' + esc(miss.join(', ')) + '</td></tr>';
+        }).join('') + '</tbody></table>' : '<div class="text-muted small">ไม่มีนักเรียนที่ต้องซ่อมเสริมจากข้อมูลที่ประเมินแล้ว</div>') + '</div>';
+
+    $('#statBox').innerHTML = h;
+    $('#inpTarget').addEventListener('change', function (e) { localStorage.setItem('kt6_target', e.target.value); renderStats(); });
+    $('#btnItemCsv').addEventListener('click', function () { exportItemCsv(ps); });
+    drawCharts(ps, cmp);
+  }
+
+  function skewText(s) { return Math.abs(s) < 0.5 ? '(ใกล้สมมาตร)' : s > 0 ? '(เบ้ขวา)' : '(เบ้ซ้าย)'; }
+  function badgeQ(q) { return q === 'ใช้ได้' ? '<span class="badge bg-success">ใช้ได้</span>' : q === '-' ? '-' : '<span class="badge ' + (q === 'ต้องแก้ไข' ? 'bg-danger' : 'bg-warning text-dark') + '">' + q + '</span>'; }
+
+  /** ข้อความสรุปสำหรับบันทึกหลังการจัดการเรียนรู้ */
+  function summaryText(ps, passN, passPct, tg, e1, e2) {
+    var S = window.STATS, d = ps.test;
+    if (!d.n) return '<p class="text-muted mb-0">ยังไม่มีข้อมูลแบบทดสอบในแผนนี้</p>';
+    var t = '<p class="mb-2">นักเรียนทำแบบทดสอบ ' + d.n + ' คน มีคะแนนเฉลี่ย ' + f2(d.mean) + ' คะแนน จากคะแนนเต็ม 10 คะแนน (S.D. = ' + f2(d.sd) + ') คิดเป็นร้อยละ ' + f2(d.pctMean) +
+      ' อยู่ในระดับ' + S.pctLabel(d.pctMean) + ' มีนักเรียนผ่านเกณฑ์ร้อยละ 70 จำนวน ' + passN + ' คน คิดเป็นร้อยละ ' + f2(passPct) +
+      (passPct >= tg ? ' ซึ่งบรรลุเป้าหมายที่กำหนดไว้ร้อยละ ' + tg : ' ซึ่งต่ำกว่าเป้าหมายที่กำหนดไว้ร้อยละ ' + tg) + '</p>';
+    var hard = ps.items.items.filter(function (it) { return it.p < 0.5; }).map(function (it) { return it.no; });
+    var weak = ps.items.items.filter(function (it) { return it.quality !== 'ใช้ได้' && it.quality !== '-'; }).map(function (it) { return it.no; });
+    if (hard.length) t += '<p class="mb-2">ข้อที่นักเรียนตอบถูกไม่ถึงครึ่ง ได้แก่ ข้อ ' + hard.join(', ') + ' ควรทบทวนเนื้อหาที่เกี่ยวข้องและจัดกิจกรรมซ่อมเสริม</p>';
+    if (ps.items.n >= 10 && weak.length) t += '<p class="mb-2">ข้อสอบที่ค่าความยากหรืออำนาจจำแนกยังไม่อยู่ในเกณฑ์ ได้แก่ ข้อ ' + weak.join(', ') + ' ควรพิจารณาปรับปรุงก่อนนำไปใช้ครั้งต่อไป</p>';
+    if (ps.kr20 !== null) t += '<p class="mb-2">แบบทดสอบมีค่าความเชื่อมั่น (KR-20) เท่ากับ ' + f2(ps.kr20) + ' อยู่ในระดับ' + S.krLabel(ps.kr20) + '</p>';
+    if (e1.n) t += '<p class="mb-0">ประสิทธิภาพของกระบวนการต่อผลลัพธ์ E1/E2 เท่ากับ ' + f2(e1.mean) + '/' + f2(e2.mean) + (e1.mean >= 80 && e2.mean >= 80 ? ' เป็นไปตามเกณฑ์ 80/80' : ' ยังไม่ถึงเกณฑ์ 80/80') + '</p>';
+    return t;
+  }
+
+  function drawCharts(ps, cmp) {
+    if (!window.Chart) return;
+    Object.keys(charts).forEach(function (k) { if (charts[k]) charts[k].destroy(); });
+    charts = {};
+    var font = { family: 'Sarabun' };
+    Chart.defaults.font.family = 'Sarabun';
+    var el = document.getElementById('chHist');
+    if (el) {
+      charts.hist = new Chart(el, {
+        type: 'bar',
+        data: { labels: ps.freq.map(function (r) { return r.score; }), datasets: [{ label: 'จำนวนนักเรียน', data: ps.freq.map(function (r) { return r.f; }),
+          backgroundColor: ps.freq.map(function (r) { return r.score >= 7 ? 'rgba(34,197,94,.7)' : 'rgba(96,165,250,.7)'; }) }] },
+        options: { maintainAspectRatio: false, plugins: { legend: { display: false }, title: { display: true, text: 'คะแนนแบบทดสอบ (สีเขียว = ผ่านเกณฑ์ 7 คะแนน)', font: font } },
+          scales: { x: { title: { display: true, text: 'คะแนน' } }, y: { beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: 'จำนวนนักเรียน (คน)' } } } }
+      });
+    }
+    el = document.getElementById('chItem');
+    if (el && ps.items.n) {
+      charts.item = new Chart(el, {
+        type: 'bar',
+        data: { labels: ps.items.items.map(function (i) { return 'ข้อ ' + i.no; }), datasets: [
+          { label: 'ค่าความยาก (p)', data: ps.items.items.map(function (i) { return window.STATS.round(i.p); }), backgroundColor: 'rgba(59,130,246,.75)' },
+          { label: 'อำนาจจำแนก (r)', data: ps.items.items.map(function (i) { return window.STATS.round(i.r); }), backgroundColor: 'rgba(245,197,66,.85)' }] },
+        options: { maintainAspectRatio: false, plugins: { title: { display: true, text: 'ค่าความยากและอำนาจจำแนกรายข้อ (เกณฑ์ p 0.20 ถึง 0.80, r ตั้งแต่ 0.20)', font: font } },
+          scales: { y: { min: -0.2, max: 1, title: { display: true, text: 'ค่าดัชนี' } } } }
+      });
+    }
+    el = document.getElementById('chCmp');
+    if (el) {
+      charts.cmp = new Chart(el, {
+        type: 'bar',
+        data: { labels: cmp.map(function (c) { return 'แผนที่ ' + c.pl.no; }), datasets: [
+          { label: 'ร้อยละของค่าเฉลี่ยแบบทดสอบ', data: cmp.map(function (c) { return c.x.test.n ? window.STATS.round(c.x.test.pctMean, 1) : null; }), backgroundColor: 'rgba(59,130,246,.75)' },
+          { label: 'ร้อยละนักเรียนที่ผ่านเกณฑ์', data: cmp.map(function (c) { return c.x.cnt.test[1] ? window.STATS.round(pct(c.x.cnt.test[0], c.x.cnt.test[1]), 1) : null; }), backgroundColor: 'rgba(34,197,94,.75)' }] },
+        options: { maintainAspectRatio: false, plugins: { title: { display: true, text: 'เปรียบเทียบผลแบบทดสอบ 3 แผน', font: font } }, scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: 'ร้อยละ' } } } }
+      });
+    }
+  }
+
+  function exportItemCsv(ps) {
+    var head = ['ข้อ', 'ค่าความยาก p', 'แปลผล p', 'RU', 'RL', 'อำนาจจำแนก r', 'แปลผล r', 'ร้อยละเลือก ก', 'ร้อยละเลือก ข', 'ร้อยละเลือก ค', 'ร้อยละเลือก ง', 'ตัวเลือกที่ถูก', 'ไม่ตอบ', 'สรุป'];
+    var rows = ps.items.items.map(function (it) {
+      return [it.no, f2(it.p), it.pText, it.ru, it.rl, f2(it.r), it.rText].concat(it.options.map(function (o) { return f2(o.pct, 1); }))
+        .concat([it.key === null ? '' : 'กขคง'[it.key], it.omit, it.quality]);
+    });
+    rows.push([]);
+    rows.push(['N', ps.items.n, 'กลุ่มสูงกลุ่มต่ำ', ps.items.method, 'กลุ่มละ', ps.items.g]);
+    rows.push(['ค่าเฉลี่ย', f2(ps.test.mean), 'S.D.', f2(ps.test.sd), 'KR-20', ps.kr20 === null ? '' : f2(ps.kr20)]);
+    var csv = '﻿' + [head].concat(rows).map(function (r) { return r.map(function (c) { c = String(c == null ? '' : c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(','); }).join('\r\n');
+    var clsTag = state.cls ? '_class' + state.cls.replace(/[^\d]+/g, '-').replace(/^-|-$/g, '') : '_all';
+    K.download('kuntongp6_item_analysis_plan' + K.plan(state.plan).no + clsTag + '.csv', csv, 'text/csv');
+  }
 
   /* ---------------- นำเข้าและส่งออก ---------------- */
   function importRoster() {

@@ -16,7 +16,25 @@ h1, h2, h3, h4, h5, .brand { font-family: 'Prompt', 'Sarabun', sans-serif; }
   background: linear-gradient(120deg, #2563eb, #60a5fa);
   color: #fff;
   border-bottom: 4px solid var(--kt-yellow-deep);
+  position: sticky;
+  top: 0;
+  z-index: 1030;
+  box-shadow: 0 4px 14px rgba(30, 64, 175, .18);
 }
+/* ส่วนที่ตรึงใต้หัวเว็บ ใช้ความสูงหัวเว็บที่วัดจริง */
+.below-header { top: calc(var(--hdr-h, 80px) + 12px) !important; }
+.dash-scroll { max-height: calc(100vh - var(--hdr-h, 80px) - 120px); overflow: auto; }
+.dash-scroll thead { position: sticky; top: 0; z-index: 3; box-shadow: 0 2px 0 #bfdbfe; }
+.kpi { border-radius: 14px; background: #fff; box-shadow: 0 4px 14px rgba(37, 99, 235, .08); padding: 14px 16px; height: 100%; }
+.kpi .v { font-family: 'Prompt', sans-serif; font-size: 1.6rem; font-weight: 600; color: #1d4ed8; line-height: 1.2; }
+.kpi .l { font-size: .85rem; color: #64748b; }
+.kpi.ok .v { color: #15803d; }
+.kpi.warn .v { color: #b45309; }
+.stat-sec { background: #fff; border-radius: 16px; box-shadow: 0 6px 20px rgba(37, 99, 235, .08); padding: 18px; margin-bottom: 18px; }
+.stat-sec h6 { font-family: 'Prompt', sans-serif; font-weight: 600; color: #1e3a8a; }
+.stat-note { font-size: .82rem; color: #64748b; }
+.t-num td, .t-num th { text-align: center; }
+.chart-box { position: relative; height: 280px; }
 .kt-header .sub { opacity: .9; font-size: .95rem; }
 .kt-card {
   background: #fff;
@@ -65,4 +83,7 @@ textarea.form-control { min-height: 70px; }
 @media print {
   .no-print { display: none !important; }
   body { background: #fff; }
+  .kt-header { position: static; box-shadow: none; }
+  .dash-scroll { max-height: none; overflow: visible; }
+  .stat-sec { box-shadow: none; border: 1px solid #e2e8f0; break-inside: avoid; }
 }
