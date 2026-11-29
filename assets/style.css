@@ -70,8 +70,8 @@ h1, h2, h3, h4, h5, .brand { font-family: 'Prompt', 'Sarabun', sans-serif; }
 .status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .status-dot.on { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, .25); }
 .status-dot.off { background: #f59e0b; }
-.ev-ok { background: #f0fdf4 !important; }
-.ev-bad { background: #fef2f2 !important; }
+.ev-ok { background-color: #dcfce7 !important; border-color: #22c55e !important; }
+.ev-bad { background-color: #fee2e2 !important; border-color: #ef4444 !important; }
 .sticky-top-2 { position: sticky; top: 0; z-index: 5; }
 .table-dash th { white-space: nowrap; font-size: .85rem; background: #eff6ff; }
 .table-dash td { font-size: .88rem; }

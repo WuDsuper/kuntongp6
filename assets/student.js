@@ -289,11 +289,13 @@
         }).join('');
 
       case 'timeline':
-        return '<div class="table-responsive"><table class="table table-sm align-middle"><thead class="table-light"><tr><th>เหตุการณ์</th><th style="width:110px">ปี พ.ศ.</th><th>ช่วงเวลา</th><th>ด้าน</th></tr></thead><tbody>' +
-          a.events.map(function (e) {
-            return '<tr data-ev="' + e.id + '"><td>' + esc(e.t) + '</td><td>' + inp('events.' + e.id + '.year', 'พ.ศ.', 'number') + '</td><td>' +
-              sel('events.' + e.id + '.period', 'periods') + '</td><td>' + sel('events.' + e.id + '.domain', 'domains') + '</td></tr>';
-          }).join('') + '</tbody></table></div>' +
+        // จัดเป็นแถวที่ยืดหยุ่น อ่านค่าที่เลือกได้ชัดทั้งบนมือถือและคอมพิวเตอร์
+        return a.events.map(function (e, i) {
+            return '<div class="ev-row py-2 border-bottom" data-ev="' + e.id + '"><div class="fw-semibold mb-1">' + (i + 1) + '. ' + esc(e.t) + '</div>' +
+              '<div class="row g-2"><div class="col-4 col-md-2" data-c="year">' + inp('events.' + e.id + '.year', 'ปี พ.ศ.', 'number') + '</div>' +
+              '<div class="col-8 col-md-5" data-c="period">' + sel('events.' + e.id + '.period', 'periods', 'เลือกช่วงเวลา') + '</div>' +
+              '<div class="col-12 col-md-5" data-c="domain">' + sel('events.' + e.id + '.domain', 'domains', 'เลือกด้าน') + '</div></div></div>';
+          }).join('') +
           '<div class="fw-semibold mt-3 mb-2">ข้อสรุปพัฒนาการแต่ละช่วง 1 ประโยค</div>' +
           L.options.periods.map(function (o) { return field(esc(o.t), ta('summaries.' + o.v, 'สรุปพัฒนาการเด่นของช่วงนี้')); }).join('');
 
@@ -316,9 +318,12 @@
       case 'gallery':
         var rows = '';
         for (var i = 0; i < (a.rows || 6); i++) {
-          rows += '<tr><td>' + (i + 1) + '</td><td>' + sel('rows.' + i + '.person', 'persons', 'เลือกบุคคล') + '</td><td>' + sel('rows.' + i + '.field', 'personFields', 'ด้าน') + '</td><td>' + inp('rows.' + i + '.work', 'ผลงานที่น่าสนใจ') + '</td></tr>';
+          rows += '<div class="py-2 border-bottom"><div class="fw-semibold mb-1">ท่านที่ ' + (i + 1) + '</div><div class="row g-2">' +
+            '<div class="col-12 col-md-5">' + sel('rows.' + i + '.person', 'persons', 'เลือกบุคคลสำคัญ') + '</div>' +
+            '<div class="col-12 col-md-3">' + sel('rows.' + i + '.field', 'personFields', 'เลือกด้าน') + '</div>' +
+            '<div class="col-12 col-md-4">' + inp('rows.' + i + '.work', 'ผลงานที่น่าสนใจ') + '</div></div></div>';
         }
-        return '<div class="table-responsive"><table class="table table-sm align-middle"><thead class="table-light"><tr><th>#</th><th>บุคคลสำคัญ</th><th>ด้าน</th><th>ผลงาน</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+        return rows;
 
       case 'hero':
         return field('1. บุคคลสำคัญที่ฉันเลือก', sel('person', 'persons')) + field('ผลงานด้าน', sel('field', 'personFields')) +
@@ -415,13 +420,14 @@
     if (a.type === 'timeline' && sub.auto.detail) {
       Object.keys(sub.auto.detail).forEach(function (id) {
         var d = sub.auto.detail[id];
-        var tr = document.querySelector('tr[data-ev="' + id + '"]');
-        if (!tr) return;
-        tr.querySelectorAll('td').forEach(function (td) { td.classList.remove('ev-ok', 'ev-bad'); });
-        var tds = tr.querySelectorAll('td');
-        tds[1].classList.add(d.year ? 'ev-ok' : 'ev-bad');
-        tds[2].classList.add(d.period ? 'ev-ok' : 'ev-bad');
-        tds[3].classList.add(d.domain ? 'ev-ok' : 'ev-bad');
+        var row = document.querySelector('.ev-row[data-ev="' + id + '"]');
+        if (!row) return;
+        ['year', 'period', 'domain'].forEach(function (k) {
+          var el = row.querySelector('[data-c="' + k + '"] .form-control, [data-c="' + k + '"] .form-select');
+          if (!el) return;
+          el.classList.remove('ev-ok', 'ev-bad');
+          el.classList.add(d[k] ? 'ev-ok' : 'ev-bad');
+        });
       });
     }
   }
